@@ -55,21 +55,40 @@ HUD information shown at the top:
 
 ## Screenshots
 
-Add 8 gameplay screenshots to `Docs/Images` with these exact file names:
-
 Level 1:
 
-- `Docs/Images/level-1-start.png`
-- `Docs/Images/level-1-active.png`
-- `Docs/Images/level-1-mid.png`
-- `Docs/Images/level-1-late.png`
+Opening board state:
+
+![Level 1 Start](Docs/Images/level-1-start.png)
+
+Early active flow:
+
+![Level 1 Active](Docs/Images/level-1-active.png)
+
+Mid-level fragmented board:
+
+![Level 1 Mid](Docs/Images/level-1-mid.png)
+
+Late cleanup state:
+
+![Level 1 Late](Docs/Images/level-1-late.png)
 
 Level 2:
 
-- `Docs/Images/level-2-start.png`
-- `Docs/Images/level-2-active.png`
-- `Docs/Images/level-2-late.png`
+Opening spiral layout:
+
+![Level 2 Start](Docs/Images/level-2-start.png)
+
+Active spiral clear:
+
+![Level 2 Active](Docs/Images/level-2-active.png)
+
+Late spiral cleanup:
+
+![Level 2 Late](Docs/Images/level-2-late.png)
 
 Level 3:
 
-- `Docs/Images/level-3-start.png`
+Opening multi-color pattern:
+
+![Level 3 Start](Docs/Images/level-3-start.png)
