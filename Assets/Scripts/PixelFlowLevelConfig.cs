@@ -19,6 +19,7 @@ public class PixelFlowLevelConfig : ScriptableObject
     [Header("Pigs")]
     public PixelFlowPigQueueMode pigQueueMode = PixelFlowPigQueueMode.Manual;
     [Min(1)] public int autoPigAmmoPerSpawn = 1;
+    [Min(0)] public int queueColumnCount = 0;
     public List<PigSpawnData> initialQueue = new();
     public List<PigSpawnData> futureQueue = new();
     public List<PigSpawnData> pigQueue = new();
@@ -52,7 +53,7 @@ public struct PigSpawnData
 }
 
 [Serializable]
-public class QueueLaneData
+public class QueueColumnData
 {
     public List<PigSpawnData> pigs = new();
 }
@@ -60,12 +61,28 @@ public class QueueLaneData
 [Serializable]
 public class QueuePreviewConfig
 {
-    public QueueLaneData leftLane = new();
-    public QueueLaneData rightLane = new();
+    public List<QueueColumnData> columns = new();
 
-    public bool HasAnyPigs =>
-        (leftLane != null && leftLane.pigs != null && leftLane.pigs.Count > 0) ||
-        (rightLane != null && rightLane.pigs != null && rightLane.pigs.Count > 0);
+    public bool HasAnyPigs
+    {
+        get
+        {
+            if (columns == null)
+            {
+                return false;
+            }
+
+            foreach (QueueColumnData column in columns)
+            {
+                if (column != null && column.pigs != null && column.pigs.Count > 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
 }
 
 [Serializable]

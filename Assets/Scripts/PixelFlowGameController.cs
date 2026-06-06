@@ -58,12 +58,18 @@ public class PixelFlowGameController : MonoBehaviour
     public bool AutoFinishMode => autoFinishMode;
     public bool IsWin => isWin;
     public bool IsLose => isLose;
+    public string LoseReason => loseReason;
     public int ActivePigCount => activePigs.Count;
     public int ConveyorCapacity => conveyorCapacity;
     public float AutoFireRange => autoFireRange;
     public float AutoFireInterval => autoFireInterval;
     public PixelFlowLevelState LevelState => levelState;
 
+    // Thêm vào trong class PixelFlowGameController
+    public bool IsPlaying { get; private set; }
+
+// Tìm chỗ nào game bắt đầu (StartGame hoặc tương tự) thì set:
+// IsPlaying = true;
     public void Configure(
         PixelFlowConveyorLoop targetConveyor,
         Transform targetRuntimeRoot,
@@ -133,12 +139,22 @@ public class PixelFlowGameController : MonoBehaviour
             return;
         }
 
-        if (!isWin && !isLose && blocks.Count > 0 && activePigs.Count == 0 && pigGenerator != null && pigGenerator.IsDeadlocked(blocks))
+        if (!isWin && !isLose && IsFlowStuck())
         {
-            isLose = true;
-            loseReason = "deadlock";
-            levelState = PixelFlowLevelState.Lose;
+            TriggerLose("flow_stuck");
         }
+    }
+
+    public void TriggerLose(string reason)
+    {
+        if (isWin || isLose)
+        {
+            return;
+        }
+
+        isLose = true;
+        loseReason = reason;
+        levelState = PixelFlowLevelState.Lose;
     }
 
     public void SpawnProjectile(PixelFlowPigAgent ownerPig, Vector3 startPosition, PixelFlowBlock targetBlock, Color tint)
@@ -149,47 +165,22 @@ public class PixelFlowGameController : MonoBehaviour
         }
 
         targetBlock.Reserve();
-        PixelFlowProjectile.Create(projectilePrefab, ownerPig, startPosition, targetBlock, tint, runtimeRoot);
+        PixelFlowProjectile.Create(projectilePrefab, ownerPig, this, startPosition, targetBlock, tint, runtimeRoot);
     }
 
     public PixelFlowBlock FindTarget(PixelFlowColor color, Vector3 fromPosition, float range)
     {
         int activeLayer = GetHighestRemainingLayer();
-
-        if (useEdgeFacingTargeting)
+        PixelFlowBlock laneTarget = FindGridRayTarget(color, fromPosition, range, activeLayer, true);
+        if (laneTarget != null)
         {
-            PixelFlowBlock edgeTarget = FindEdgeFacingTarget(color, fromPosition, range, activeLayer, true);
-            if (edgeTarget != null)
-            {
-                return edgeTarget;
-            }
-
-            return FindEdgeFacingTarget(color, fromPosition, range, activeLayer, false);
+            return laneTarget;
         }
 
-        if (straightOnlyTargeting)
+        laneTarget = FindGridRayTarget(color, fromPosition, range, activeLayer, false);
+        if (laneTarget != null)
         {
-            PixelFlowBlock orthogonalTarget = FindOrthogonalLaneTarget(color, fromPosition, activeLayer, true);
-            if (orthogonalTarget != null)
-            {
-                return orthogonalTarget;
-            }
-
-            return FindOrthogonalLaneTarget(color, fromPosition, activeLayer, false);
-        }
-
-        PixelFlowBlock bestTarget = FindBestTarget(color, fromPosition, range, activeLayer, true);
-        if (bestTarget != null)
-        {
-            return bestTarget;
-        }
-
-        // Fallback: if this color does not exist on the current top layer,
-        // allow shooting same-color targets on lower layers.
-        bestTarget = FindBestTarget(color, fromPosition, range, activeLayer, false);
-        if (bestTarget != null)
-        {
-            return bestTarget;
+            return laneTarget;
         }
 
         if (!allowGlobalTargetFallback)
@@ -197,43 +188,36 @@ public class PixelFlowGameController : MonoBehaviour
             return null;
         }
 
-        bestTarget = FindBestTarget(color, fromPosition, float.MaxValue, activeLayer, true);
-        if (bestTarget != null)
+        laneTarget = FindGridRayTarget(color, fromPosition, float.MaxValue, activeLayer, true);
+        if (laneTarget != null)
         {
-            return bestTarget;
+            return laneTarget;
         }
 
-        return FindBestTarget(color, fromPosition, float.MaxValue, activeLayer, false);
+        return FindGridRayTarget(color, fromPosition, float.MaxValue, activeLayer, false);
     }
 
     // Find a target constrained to a specific layer. This attempts the same targeting
     // strategy as FindTarget but only considers blocks on the provided layer.
     public PixelFlowBlock FindTargetRestrictedLayer(PixelFlowColor color, Vector3 fromPosition, float range, int layer)
     {
-        if (useEdgeFacingTargeting)
-        {
-            PixelFlowBlock edgeTarget = FindEdgeFacingTarget(color, fromPosition, range, layer, true);
-            if (edgeTarget != null)
-            {
-                return edgeTarget;
-            }
+        return FindGridRayTarget(color, fromPosition, range, layer, true);
+    }
 
-            return FindEdgeFacingTarget(color, fromPosition, range, layer, false);
+    private PixelFlowBlock FindGridRayTarget(
+        PixelFlowColor color,
+        Vector3 fromPosition,
+        float range,
+        int layerFilter,
+        bool onlyLayerFilter)
+    {
+        PixelFlowBlock target = FindEdgeFacingTarget(color, fromPosition, range, layerFilter, onlyLayerFilter);
+        if (target == null)
+        {
+            return null;
         }
 
-        if (straightOnlyTargeting)
-        {
-            return FindOrthogonalLaneTarget(color, fromPosition, layer, true);
-        }
-
-        PixelFlowBlock bestTarget = FindBestTarget(color, fromPosition, range, layer, true);
-        if (bestTarget != null)
-        {
-            return bestTarget;
-        }
-
-        // Do not fallback to other layers when restricted.
-        return null;
+        return target;
     }
 
     private PixelFlowBlock FindEdgeFacingTarget(
@@ -383,6 +367,37 @@ public class PixelFlowGameController : MonoBehaviour
         float distanceToRight = Mathf.Abs(fromPosition.x - maxX);
         float distanceToBottom = Mathf.Abs(fromPosition.z - minZ);
         float distanceToTop = Mathf.Abs(fromPosition.z - maxZ);
+        float horizontalBand = Mathf.Max(0.2f, GetLaneResolutionTolerance(gridRows) * 2f);
+        float verticalBand = Mathf.Max(0.2f, GetLaneResolutionTolerance(gridColumns) * 2f);
+
+        bool inTopBand = distanceToTop <= horizontalBand;
+        bool inBottomBand = distanceToBottom <= horizontalBand;
+        bool inLeftBand = distanceToLeft <= verticalBand;
+        bool inRightBand = distanceToRight <= verticalBand;
+
+        if (inTopBand && !inLeftBand && !inRightBand)
+        {
+            side = PixelFlowEdgeSide.Top;
+            return true;
+        }
+
+        if (inBottomBand && !inLeftBand && !inRightBand)
+        {
+            side = PixelFlowEdgeSide.Bottom;
+            return true;
+        }
+
+        if (inLeftBand && !inTopBand && !inBottomBand)
+        {
+            side = PixelFlowEdgeSide.Left;
+            return true;
+        }
+
+        if (inRightBand && !inTopBand && !inBottomBand)
+        {
+            side = PixelFlowEdgeSide.Right;
+            return true;
+        }
 
         float nearestEdge = distanceToLeft;
         side = PixelFlowEdgeSide.Left;
@@ -409,7 +424,7 @@ public class PixelFlowGameController : MonoBehaviour
 
     private PixelFlowBlock ScanRowFromLeft(PixelFlowColor color, float zPosition, int layerFilter, bool onlyLayerFilter)
     {
-        int rowIndex = FindNearestAxisIndex(gridRows, zPosition);
+        int rowIndex = FindAxisCellIndex(gridRows, zPosition);
         if (rowIndex < 0)
         {
             return null;
@@ -427,7 +442,7 @@ public class PixelFlowGameController : MonoBehaviour
 
     private PixelFlowBlock ScanRowFromRight(PixelFlowColor color, float zPosition, int layerFilter, bool onlyLayerFilter)
     {
-        int rowIndex = FindNearestAxisIndex(gridRows, zPosition);
+        int rowIndex = FindAxisCellIndex(gridRows, zPosition);
         if (rowIndex < 0)
         {
             return null;
@@ -445,7 +460,7 @@ public class PixelFlowGameController : MonoBehaviour
 
     private PixelFlowBlock ScanColumnFromBottom(PixelFlowColor color, float xPosition, int layerFilter, bool onlyLayerFilter)
     {
-        int columnIndex = FindNearestAxisIndex(gridColumns, xPosition);
+        int columnIndex = FindAxisCellIndex(gridColumns, xPosition);
         if (columnIndex < 0)
         {
             return null;
@@ -463,7 +478,7 @@ public class PixelFlowGameController : MonoBehaviour
 
     private PixelFlowBlock ScanColumnFromTop(PixelFlowColor color, float xPosition, int layerFilter, bool onlyLayerFilter)
     {
-        int columnIndex = FindNearestAxisIndex(gridColumns, xPosition);
+        int columnIndex = FindAxisCellIndex(gridColumns, xPosition);
         if (columnIndex < 0)
         {
             return null;
@@ -788,7 +803,144 @@ public class PixelFlowGameController : MonoBehaviour
             }
         }
 
-        return bestDistance <= edgeLaneTolerance ? bestIndex : -1;
+        return bestDistance <= GetLaneResolutionTolerance(axisValues) ? bestIndex : -1;
+    }
+
+    private float GetLaneResolutionTolerance()
+    {
+        float rowTolerance = GetLaneResolutionTolerance(gridRows);
+        float columnTolerance = GetLaneResolutionTolerance(gridColumns);
+        return Mathf.Min(rowTolerance, columnTolerance);
+    }
+
+    private float GetLaneResolutionTolerance(List<float> axisValues)
+    {
+        if (axisValues == null || axisValues.Count < 2)
+        {
+            return edgeLaneTolerance;
+        }
+
+        float minSpacing = float.MaxValue;
+        for (int index = 1; index < axisValues.Count; index++)
+        {
+            float spacing = Mathf.Abs(axisValues[index] - axisValues[index - 1]);
+            if (spacing > 0.0001f && spacing < minSpacing)
+            {
+                minSpacing = spacing;
+            }
+        }
+
+        if (minSpacing == float.MaxValue)
+        {
+            return edgeLaneTolerance;
+        }
+
+        // Small cell sizes plus slightly shrunken block meshes create visible gaps,
+        // so the lane snap needs to be looser than the pure geometric cell center.
+        return Mathf.Min(edgeLaneTolerance, Mathf.Max(minSpacing * 0.6f, 0.12f));
+    }
+
+    private float GetShotReleaseTolerance(List<float> axisValues, PixelFlowEdgeSide side)
+    {
+        float laneTolerance = GetLaneResolutionTolerance(axisValues);
+        float multiplier = side == PixelFlowEdgeSide.Top || side == PixelFlowEdgeSide.Bottom
+            ? 1f
+            : 0.45f;
+        return Mathf.Max(0.05f, laneTolerance * multiplier);
+    }
+
+    public Vector3 GetShotOrigin(Vector3 fromPosition)
+    {
+        if (!TryGetFacingSide(fromPosition, out PixelFlowEdgeSide side))
+        {
+            return fromPosition;
+        }
+
+        Vector3 snappedPosition = fromPosition;
+        switch (side)
+        {
+            case PixelFlowEdgeSide.Left:
+            case PixelFlowEdgeSide.Right:
+                {
+                    int rowIndex = FindAxisCellIndex(gridRows, fromPosition.z);
+                    if (rowIndex >= 0 && rowIndex < gridRows.Count)
+                    {
+                        snappedPosition.z = gridRows[rowIndex];
+                    }
+                    break;
+                }
+            case PixelFlowEdgeSide.Bottom:
+            case PixelFlowEdgeSide.Top:
+                {
+                    int columnIndex = FindAxisCellIndex(gridColumns, fromPosition.x);
+                    if (columnIndex >= 0 && columnIndex < gridColumns.Count)
+                    {
+                        snappedPosition.x = gridColumns[columnIndex];
+                    }
+                    break;
+                }
+        }
+
+        return snappedPosition;
+    }
+
+    public bool IsReadyToShootFrom(Vector3 fromPosition)
+    {
+        if (!TryGetFacingSide(fromPosition, out PixelFlowEdgeSide side))
+        {
+            return false;
+        }
+
+        switch (side)
+        {
+            case PixelFlowEdgeSide.Left:
+            case PixelFlowEdgeSide.Right:
+                {
+                    int rowIndex = FindAxisCellIndex(gridRows, fromPosition.z);
+                    if (rowIndex < 0 || rowIndex >= gridRows.Count)
+                    {
+                        return false;
+                    }
+
+                    return Mathf.Abs(fromPosition.z - gridRows[rowIndex]) <= GetShotReleaseTolerance(gridRows, side);
+                }
+            case PixelFlowEdgeSide.Bottom:
+            case PixelFlowEdgeSide.Top:
+                {
+                    int columnIndex = FindAxisCellIndex(gridColumns, fromPosition.x);
+                    if (columnIndex < 0 || columnIndex >= gridColumns.Count)
+                    {
+                        return false;
+                    }
+
+                    return Mathf.Abs(fromPosition.x - gridColumns[columnIndex]) <= GetShotReleaseTolerance(gridColumns, side);
+                }
+            default:
+                return false;
+        }
+    }
+
+    public Vector3 GetShotDestination(Vector3 shotOrigin, Vector3 targetPosition)
+    {
+        if (!TryGetFacingSide(shotOrigin, out PixelFlowEdgeSide side))
+        {
+            return targetPosition;
+        }
+
+        Vector3 snappedDestination = targetPosition;
+        switch (side)
+        {
+            case PixelFlowEdgeSide.Left:
+            case PixelFlowEdgeSide.Right:
+                snappedDestination.z = shotOrigin.z;
+                break;
+            case PixelFlowEdgeSide.Bottom:
+            case PixelFlowEdgeSide.Top:
+                snappedDestination.x = shotOrigin.x;
+                break;
+        }
+
+        return snappedDestination;
     }
 
     private bool IsStraightLaneCandidate(Vector3 fromPosition, Vector3 targetPosition)
@@ -905,7 +1057,7 @@ public class PixelFlowGameController : MonoBehaviour
             return false;
         }
 
-        Vector3 entry = conveyor.GetPosition(0);
+        Vector3 entry = conveyor.GetEntryPosition();
         foreach (PixelFlowPigAgent pig in activePigs)
         {
             if (pig == null)
@@ -952,6 +1104,78 @@ public class PixelFlowGameController : MonoBehaviour
         }
     }
 
+    private bool IsFlowStuck()
+    {
+        if (blocks.Count == 0 || pigGenerator == null)
+        {
+            return false;
+        }
+
+        if (!pigGenerator.AreWaitingSlotsFull())
+        {
+            return false;
+        }
+
+        foreach (PixelFlowPigAgent pig in activePigs)
+        {
+            if (pig != null && CanPigHandleFrontBlocks(pig.PigColor, pig.transform.position))
+            {
+                return false;
+            }
+        }
+
+        IReadOnlyList<PixelFlowPigAgent> waitingPigs = pigGenerator.GetWaitingPigs();
+        foreach (PixelFlowPigAgent pig in waitingPigs)
+        {
+            if (pig != null && CanAnyFrontBlockBeHandledByColor(pig.PigColor))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private bool CanPigHandleFrontBlocks(PixelFlowColor pigColor, Vector3 position)
+    {
+        return FindTarget(pigColor, position, autoFireRange) != null;
+    }
+
+    private bool CanAnyFrontBlockBeHandledByColor(PixelFlowColor pigColor)
+    {
+        foreach (float row in gridRows)
+        {
+            Vector3 leftEdgeProbe = new(conveyor.GetLoopBounds().min.x, 0f, row);
+            if (FindTarget(pigColor, leftEdgeProbe, float.MaxValue) != null)
+            {
+                return true;
+            }
+
+            Vector3 rightEdgeProbe = new(conveyor.GetLoopBounds().max.x, 0f, row);
+            if (FindTarget(pigColor, rightEdgeProbe, float.MaxValue) != null)
+            {
+                return true;
+            }
+        }
+
+        foreach (float column in gridColumns)
+        {
+            Vector3 bottomEdgeProbe = new(column, 0f, conveyor.GetLoopBounds().min.z);
+            if (FindTarget(pigColor, bottomEdgeProbe, float.MaxValue) != null)
+            {
+                return true;
+            }
+
+            Vector3 topEdgeProbe = new(column, 0f, conveyor.GetLoopBounds().max.z);
+            if (FindTarget(pigColor, topEdgeProbe, float.MaxValue) != null)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public IReadOnlyList<PixelFlowBlock> GetBlocksSnapshot()
     {
         return blocks;
@@ -995,6 +1219,32 @@ public class PixelFlowGameController : MonoBehaviour
         };
 
         return laneIndex >= 0;
+    }
+
+    public bool TryGetCurrentLaneKeyAt(Vector3 fromPosition, out int laneKey)
+    {
+        laneKey = -1;
+        if (!TryGetFacingSide(fromPosition, out PixelFlowEdgeSide side))
+        {
+            return false;
+        }
+
+        int laneIndex = side switch
+        {
+            PixelFlowEdgeSide.Left => FindAxisCellIndex(gridRows, fromPosition.z),
+            PixelFlowEdgeSide.Right => FindAxisCellIndex(gridRows, fromPosition.z),
+            PixelFlowEdgeSide.Bottom => FindAxisCellIndex(gridColumns, fromPosition.x),
+            PixelFlowEdgeSide.Top => FindAxisCellIndex(gridColumns, fromPosition.x),
+            _ => -1
+        };
+
+        if (laneIndex < 0)
+        {
+            return false;
+        }
+
+        laneKey = (((int)side) * 1000) + laneIndex;
+        return true;
     }
 
     public float EdgeLaneTolerance => edgeLaneTolerance;
@@ -1050,17 +1300,7 @@ public class PixelFlowGameController : MonoBehaviour
                 normal = { textColor = new Color(0.95f, 0.95f, 0.98f) }
             };
 
-            GUI.Label(new Rect(16f, 96f, 460f, 42f), "WIN: pigs run, shoot right color, blocks cleared", winStyle);
-        }
-        else if (isLose)
-        {
-            GUIStyle loseStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 28,
-                normal = { textColor = new Color(0.95f, 0.45f, 0.45f) }
-            };
-
-            GUI.Label(new Rect(16f, 96f, 620f, 42f), $"LOSE: {loseReason}", loseStyle);
+       //     GUI.Label(new Rect(16f, 96f, 460f, 42f), "WIN: pigs run, shoot right color, blocks cleared", winStyle);
         }
     }
 }

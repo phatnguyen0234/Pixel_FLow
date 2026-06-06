@@ -11,7 +11,13 @@ public class PixelFlowConveyorLoop : MonoBehaviour
     [SerializeField] private Transform returnDockPoint;
     [SerializeField] private Color entryPointColor = new Color(0.45f, 0.85f, 0.60f, 1f);
     [SerializeField] private Color lapMarkerColor = new Color(0.95f, 0.85f, 0.30f, 0f);
-    [SerializeField] private Color returnGateColor = new Color(0.78f, 0.80f, 0.86f, 1f);
+    [SerializeField] private Color returnGateColor = Color.white;
+    [Header("Rounded Track Visual")]
+    [SerializeField] private bool useRoundedTrackVisual = true;
+    [SerializeField] [Min(0.1f)] private float trackWidth = 0.92f;
+    [SerializeField] [Min(0.1f)] private float cornerRadius = 1.15f;
+    [SerializeField] [Range(2, 12)] private int cornerSegments = 7;
+    [SerializeField] private Color trackColor = new Color(0.20f, 0.22f, 0.30f);
 
     private readonly List<Vector3> waypoints = new();
     private int entryWaypointIndex;
@@ -51,23 +57,30 @@ public class PixelFlowConveyorLoop : MonoBehaviour
             return;
         }
 
-        for (int index = 0; index < waypoints.Count; index++)
+        if (useRoundedTrackVisual && waypoints.Count == 4)
         {
-            Vector3 start = waypoints[index];
-            Vector3 end = waypoints[(index + 1) % waypoints.Count];
-            Vector3 center = (start + end) * 0.5f;
-            Vector3 delta = end - start;
-
-            GameObject belt = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            belt.name = $"Belt_{index}";
-            belt.transform.SetParent(visualsRoot);
-            belt.transform.position = center;
-            belt.transform.localScale = new Vector3(Mathf.Abs(delta.x) + 1f, 0.35f, Mathf.Abs(delta.z) + 1f);
-            belt.GetComponent<Renderer>().material.color = new Color(0.20f, 0.22f, 0.26f);
-            Collider beltCollider = belt.GetComponent<Collider>();
-            if (beltCollider != null)
+            BuildRoundedTrackVisual();
+        }
+        else
+        {
+            for (int index = 0; index < waypoints.Count; index++)
             {
-                DestroyImmediate(beltCollider);
+                Vector3 start = waypoints[index];
+                Vector3 end = waypoints[(index + 1) % waypoints.Count];
+                Vector3 center = (start + end) * 0.5f;
+                Vector3 delta = end - start;
+
+                GameObject belt = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                belt.name = $"Belt_{index}";
+                belt.transform.SetParent(visualsRoot);
+                belt.transform.position = center;
+                belt.transform.localScale = new Vector3(Mathf.Abs(delta.x) + 1f, 0.35f, Mathf.Abs(delta.z) + 1f);
+                belt.GetComponent<Renderer>().material.color = trackColor;
+                Collider beltCollider = belt.GetComponent<Collider>();
+                if (beltCollider != null)
+                {
+                    DestroyImmediate(beltCollider);
+                }
             }
         }
 
@@ -169,6 +182,87 @@ public class PixelFlowConveyorLoop : MonoBehaviour
         }
     }
 
+    public void ConfigurePortraitPath(float halfWidth, float halfDepth, float centerZ)
+    {
+        CacheSceneReferences();
+        if (pathNodesRoot == null || pathNodesRoot.childCount < 4)
+        {
+            return;
+        }
+
+        Bounds localBounds = new(pathNodesRoot.GetChild(0).localPosition, Vector3.zero);
+        for (int index = 1; index < pathNodesRoot.childCount; index++)
+        {
+            localBounds.Encapsulate(pathNodesRoot.GetChild(index).localPosition);
+        }
+
+        for (int index = 0; index < pathNodesRoot.childCount; index++)
+        {
+            Transform node = pathNodesRoot.GetChild(index);
+            Vector3 current = node.localPosition;
+            current.x = current.x < localBounds.center.x ? -halfWidth : halfWidth;
+            current.z = current.z < localBounds.center.z ? centerZ - halfDepth : centerZ + halfDepth;
+            node.localPosition = current;
+        }
+    }
+
+    public void ConfigureRoundedTrackVisual(float width, float radius)
+    {
+        trackWidth = Mathf.Max(0.1f, width);
+        cornerRadius = Mathf.Max(0.1f, radius);
+    }
+
+    public void ConfigureFlowMarkers(
+        Vector2 startInset,
+        Vector2 gateInset,
+        Vector2 dockInset,
+        float halfWidth,
+        float halfDepth,
+        float centerZ)
+    {
+        CacheSceneReferences();
+
+        Vector3 entryPosition = transform.TransformPoint(new Vector3(
+            -halfWidth + Mathf.Max(0f, startInset.x),
+            0.5f,
+            centerZ - halfDepth + startInset.y));
+
+        Vector3 gatePosition = transform.TransformPoint(new Vector3(
+            -halfWidth + Mathf.Max(0f, gateInset.x),
+            0.5f,
+            centerZ - halfDepth + Mathf.Max(0f, gateInset.y)));
+
+        Vector3 dockPosition = transform.TransformPoint(new Vector3(
+            -halfWidth + Mathf.Max(0f, dockInset.x),
+            0.5f,
+            centerZ - halfDepth + Mathf.Max(0f, dockInset.y)));
+
+        if (entryPoint != null)
+        {
+            entryPoint.transform.position = entryPosition;
+        }
+
+        if (returnGate != null)
+        {
+            returnGate.transform.position = gatePosition;
+        }
+
+        if (returnDockPoint != null)
+        {
+            returnDockPoint.position = dockPosition;
+        }
+    }
+
+    public void ConfigureReturnPoints(
+        Vector2 gateInset,
+        Vector2 dockInset,
+        float halfWidth,
+        float halfDepth,
+        float centerZ)
+    {
+        ConfigureFlowMarkers(new Vector2(1.25f, 0.35f), gateInset, dockInset, halfWidth, halfDepth, centerZ);
+    }
+
     private PixelFlowPathMarker FindMarkerInHierarchy(string objectName)
     {
         Transform root = transform.parent;
@@ -226,11 +320,6 @@ public class PixelFlowConveyorLoop : MonoBehaviour
 
     public Vector3 GetEntryPosition()
     {
-        if (entryPoint != null)
-        {
-            return entryPoint.transform.position;
-        }
-
         return waypoints.Count > 0 ? waypoints[0] : transform.position;
     }
 
@@ -273,7 +362,7 @@ public class PixelFlowConveyorLoop : MonoBehaviour
 
     private void RebuildMarkerIndices()
     {
-        entryWaypointIndex = GetNearestWaypointIndex(entryPoint);
+        entryWaypointIndex = waypoints.Count > 0 ? 0 : -1;
         //lapMarkerWaypointIndex = -1;
         returnGateWaypointIndex = GetNearestWaypointIndex(returnGate);
     }
@@ -362,6 +451,80 @@ public class PixelFlowConveyorLoop : MonoBehaviour
             {
                 DestroyImmediate(ribSecondaryCollider);
             }
+        }
+    }
+
+    private void BuildRoundedTrackVisual()
+    {
+        Bounds bounds = GetLoopBounds();
+        float y = bounds.center.y;
+        float radius = Mathf.Min(
+            cornerRadius,
+            Mathf.Max(0.1f, bounds.extents.x - trackWidth * 0.5f),
+            Mathf.Max(0.1f, bounds.extents.z - trackWidth * 0.5f));
+
+        List<Vector3> samples = BuildRoundedRectSamples(bounds, y, radius);
+        for (int index = 0; index < samples.Count; index++)
+        {
+            Vector3 start = samples[index];
+            Vector3 end = samples[(index + 1) % samples.Count];
+            BuildTrackSegment(index, start, end);
+        }
+    }
+
+    private List<Vector3> BuildRoundedRectSamples(Bounds bounds, float y, float radius)
+    {
+        List<Vector3> samples = new();
+        float minX = bounds.min.x;
+        float maxX = bounds.max.x;
+        float minZ = bounds.min.z;
+        float maxZ = bounds.max.z;
+
+        samples.Add(new Vector3(minX + radius, y, minZ));
+        samples.Add(new Vector3(maxX - radius, y, minZ));
+        AddArcSamples(samples, new Vector3(maxX - radius, y, minZ + radius), -90f, 0f, radius);
+        samples.Add(new Vector3(maxX, y, maxZ - radius));
+        AddArcSamples(samples, new Vector3(maxX - radius, y, maxZ - radius), 0f, 90f, radius);
+        samples.Add(new Vector3(minX + radius, y, maxZ));
+        AddArcSamples(samples, new Vector3(minX + radius, y, maxZ - radius), 90f, 180f, radius);
+        samples.Add(new Vector3(minX, y, minZ + radius));
+        AddArcSamples(samples, new Vector3(minX + radius, y, minZ + radius), 180f, 270f, radius);
+
+        return samples;
+    }
+
+    private void AddArcSamples(List<Vector3> samples, Vector3 center, float startDegrees, float endDegrees, float radius)
+    {
+        int steps = Mathf.Max(2, cornerSegments);
+        for (int step = 1; step <= steps; step++)
+        {
+            float t = step / (float)steps;
+            float radians = Mathf.Lerp(startDegrees, endDegrees, t) * Mathf.Deg2Rad;
+            samples.Add(center + new Vector3(Mathf.Cos(radians) * radius, 0f, Mathf.Sin(radians) * radius));
+        }
+    }
+
+    private void BuildTrackSegment(int index, Vector3 start, Vector3 end)
+    {
+        Vector3 delta = end - start;
+        float length = delta.magnitude;
+        if (length <= 0.001f)
+        {
+            return;
+        }
+
+        GameObject segment = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        segment.name = $"RoundedBelt_{index}";
+        segment.transform.SetParent(visualsRoot);
+        segment.transform.position = (start + end) * 0.5f;
+        segment.transform.rotation = Quaternion.Euler(0f, Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg - 90f, 0f);
+        segment.transform.localScale = new Vector3(length + trackWidth * 0.35f, 0.35f, trackWidth);
+        segment.GetComponent<Renderer>().material.color = trackColor;
+
+        Collider segmentCollider = segment.GetComponent<Collider>();
+        if (segmentCollider != null)
+        {
+            DestroyImmediate(segmentCollider);
         }
     }
 

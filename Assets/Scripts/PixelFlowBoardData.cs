@@ -87,7 +87,7 @@ public static class PixelFlowBoardLoader
                 }
 
                 Vector3 position = board.origin + new Vector3(row.horizontalOffset + (columnIndex * safeCellSize), 0f, rowIndex * safeCellSize);
-                blocks.Add(new PixelFlowBlockSpawn(position, color, 1, 0));
+                blocks.Add(new PixelFlowBlockSpawn(position, color, 1, 0, safeCellSize));
             }
         }
 

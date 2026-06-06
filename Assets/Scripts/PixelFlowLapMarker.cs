@@ -25,15 +25,15 @@ public class PixelFlowLapMarker : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
-        TryMarkLap(other);
+        UpdateLapMarkerState(other, true);
     }
 
-    //private void OnTriggerStay(Collider other)
-    //{
-    //    TryMarkLap(other);
-    //}
+    private void OnTriggerExit(Collider other)
+    {
+        UpdateLapMarkerState(other, false);
+    }
 
-    private void TryMarkLap(Collider other)
+    private void UpdateLapMarkerState(Collider other, bool isInside)
     {
         PixelFlowPigAgent pig = other.GetComponentInParent<PixelFlowPigAgent>();
         if (pig == null)
@@ -41,8 +41,13 @@ public class PixelFlowLapMarker : MonoBehaviour
             return;
         }
 
-        Debug.Log($"LapMarker hit {pig.name} at {pig.transform.position}");
-        pig.MarkLapComplete();
+        if (isInside)
+        {
+            Debug.Log($"LapMarker hit {pig.name} at {pig.transform.position}");
+            pig.MarkLapComplete();
+        }
+
+        pig.SetInsideLapMarker(isInside);
     }
 
     private void CacheCollider()

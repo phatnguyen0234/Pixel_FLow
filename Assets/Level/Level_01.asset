@@ -15,332 +15,82 @@ MonoBehaviour:
   waitingSlotCount: 5
   conveyorCapacity: 5
   autoFinishMode: 0
-  boardSourceMode: 1
-  pigQueueMode: 0
-  autoPigAmmoPerSpawn: 3
   autoFireRange: 6
-  autoFireInterval: 0.14
+  autoFireInterval: 0.08
+  boardSourceMode: 1
   board:
-    width: 15
-    height: 15
-    cellSize: 0.5
-    origin: {x: -3.5, y: 0.6, z: -2.85}
+    width: 30
+    height: 30
+    cellSize: 0.3
+    origin: {x: -3.75, y: 0.1, z: -3.5}
     layerHeight: 0.95
     rows:
     - horizontalOffset: 0
-      cells:
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 0
-      - 0
-      - 0
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
+      cells: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
     - horizontalOffset: 0
-      cells:
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 0
-      - 0
-      - 0
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
+      cells: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
     - horizontalOffset: 0
-      cells:
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 0
-      - 0
-      - 0
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
+      cells: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
     - horizontalOffset: 0
-      cells:
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 0
-      - 0
-      - 0
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
+      cells: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
     - horizontalOffset: 0
-      cells:
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 0
-      - 0
-      - 0
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
+      cells: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
     - horizontalOffset: 0
-      cells:
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 0
-      - 0
-      - 0
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
+      cells: [1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,0]
     - horizontalOffset: 0
-      cells:
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 0
-      - 0
-      - 0
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
+      cells: [1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,0]
     - horizontalOffset: 0
-      cells:
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 0
-      - 0
-      - 0
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
+      cells: [1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,0]
     - horizontalOffset: 0
-      cells:
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 0
-      - 0
-      - 0
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
+      cells: [1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,0]
     - horizontalOffset: 0
-      cells:
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 0
-      - 0
-      - 0
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
+      cells: [1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,0]
     - horizontalOffset: 0
-      cells:
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 0
-      - 0
-      - 0
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
+      cells: [1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,0]
     - horizontalOffset: 0
-      cells:
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 0
-      - 0
-      - 0
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
+      cells: [1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,0]
     - horizontalOffset: 0
-      cells:
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 0
-      - 0
-      - 0
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
+      cells: [1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,0]
     - horizontalOffset: 0
-      cells:
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 0
-      - 0
-      - 0
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
+      cells: [1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,0]
     - horizontalOffset: 0
-      cells:
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 1
-      - 0
-      - 0
-      - 0
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
-      - 2
+      cells: [1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,0]
+    - horizontalOffset: 0
+      cells: [1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,0]
+    - horizontalOffset: 0
+      cells: [1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,0]
+    - horizontalOffset: 0
+      cells: [1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,0]
+    - horizontalOffset: 0
+      cells: [1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,0]
+    - horizontalOffset: 0
+      cells: [1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,0]
+    - horizontalOffset: 0
+      cells: [1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,0]
+    - horizontalOffset: 0
+      cells: [1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,0]
+    - horizontalOffset: 0
+      cells: [1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,0]
+    - horizontalOffset: 0
+      cells: [1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,0]
+    - horizontalOffset: 0
+      cells: [1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,0]
+    - horizontalOffset: 0
+      cells: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+  pigQueueMode: 1
+  autoPigAmmoPerSpawn: 20
+  queueColumnCount: 3
   initialQueue: []
   futureQueue: []
   pigQueue: []
-  previewQueue:
-    leftLane:
-      pigs:
-      - color: 0
-        ammo: 40
-      - color: 0
-        ammo: 40
-      - color: 0
-        ammo: 10
-    rightLane:
-      pigs:
-      - color: 1
-        ammo: 40
-      - color: 1
-        ammo: 40
-      - color: 1
-        ammo: 10
-  blocks:
-  - position: {x: -2, y: 0.6, z: 0}
-    color: 0
-    health: 1
-    layer: 0
-  - position: {x: -1, y: 0.6, z: 0}
-    color: 0
-    health: 1
-    layer: 0
-  - position: {x: 0, y: 0.6, z: 0}
-    color: 0
-    health: 1
-    layer: 0
-  - position: {x: 1, y: 0.6, z: 0}
-    color: 0
-    health: 1
-    layer: 0
-  - position: {x: 2, y: 0.6, z: 0}
-    color: 0
-    health: 1
-    layer: 0
-  - position: {x: -1.5, y: 0.6, z: 1}
-    color: 2
-    health: 1
-    layer: 0
-  - position: {x: -0.5, y: 0.6, z: 1}
-    color: 3
-    health: 1
-    layer: 0
-  - position: {x: 0.5, y: 0.6, z: 1}
-    color: 3
-    health: 1
-    layer: 0
-  - position: {x: 1.5, y: 0.6, z: 1}
-    color: 2
-    health: 1
-    layer: 0
-  - position: {x: 0, y: 0.6, z: 2}
-    color: 1
-    health: 1
-    layer: 0
+  previewQueue: { columns: [] }
+  blocks: []
   obstacles: []

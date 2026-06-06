@@ -3,78 +3,122 @@ using UnityEngine;
 
 public class PixelFlowQueuePreviewManager : MonoBehaviour
 {
-    [SerializeField] private PixelFlowQueueLaneController leftLane;
-    [SerializeField] private PixelFlowQueueLaneController rightLane;
     [SerializeField] private PixelFlowPigGenerator pigGenerator;
+    [SerializeField] private List<PixelFlowQueueColumnController> columns = new();
 
-    public int RemainingCount => (leftLane != null ? leftLane.RemainingCount : 0) + (rightLane != null ? rightLane.RemainingCount : 0);
+    public int RemainingCount
+    {
+        get
+        {
+            int total = 0;
+            foreach (PixelFlowQueueColumnController column in columns)
+            {
+                total += column != null ? column.RemainingCount : 0;
+            }
+            return total;
+        }
+    }
 
-    public void Configure(
-        PixelFlowPigGenerator generator,
-        Transform[] leftAnchors,
-        Transform[] rightAnchors)
+    public void Configure(PixelFlowPigGenerator generator, List<Transform[]> columnAnchors)
     {
         pigGenerator = generator;
+        EnsureColumnControllers(columnAnchors.Count);
 
-        if (leftLane == null)
+        for (int index = 0; index < columns.Count; index++)
         {
-            leftLane = EnsureLaneController("LeftLane", PixelFlowQueueLaneSide.Left, leftAnchors);
-        }
-        else
-        {
-            leftLane.Configure(PixelFlowQueueLaneSide.Left, leftAnchors);
-        }
-
-        if (rightLane == null)
-        {
-            rightLane = EnsureLaneController("RightLane", PixelFlowQueueLaneSide.Right, rightAnchors);
-        }
-        else
-        {
-            rightLane.Configure(PixelFlowQueueLaneSide.Right, rightAnchors);
+            Transform[] anchors = index < columnAnchors.Count ? columnAnchors[index] : null;
+            columns[index].Configure(index, anchors);
         }
     }
 
-    public void Setup(QueuePreviewConfig config)
+    public void SetupRuntime(
+        IReadOnlyList<List<PixelFlowPigSpawn>> queueColumns,
+        PixelFlowPigAgent pigPrefab,
+        PixelFlowConveyorLoop conveyor,
+        Transform runtimeRoot,
+        PixelFlowPigGenerator owner)
     {
-        List<PigSpawnData> leftData = config?.leftLane?.pigs ?? new List<PigSpawnData>();
-        List<PigSpawnData> rightData = config?.rightLane?.pigs ?? new List<PigSpawnData>();
+        int count = queueColumns?.Count ?? 0;
+        EnsureColumnControllers(count);
 
-        leftLane?.Setup(leftData);
-        rightLane?.Setup(rightData);
+        for (int index = 0; index < columns.Count; index++)
+        {
+            IReadOnlyList<PixelFlowPigSpawn> spawns =
+                index < count && queueColumns[index] != null
+                    ? queueColumns[index]
+                    : null;
+
+            columns[index].SetupRuntime(spawns, pigPrefab, conveyor, runtimeRoot, owner);
+        }
     }
 
-    public bool TryDispatchFront(PixelFlowQueueLaneSide side)
+    public bool IsFrontPig(PixelFlowPigAgent pig)
     {
-        PixelFlowQueueLaneController lane = side == PixelFlowQueueLaneSide.Left ? leftLane : rightLane;
-        if (lane == null || !lane.CanTakeFront() || pigGenerator == null)
+        if (pig == null)
         {
             return false;
         }
 
-        PigSpawnData frontPig = lane.PeekFront();
-        if (!pigGenerator.TryDispatchPreviewPig(frontPig))
+        int columnIndex = pig.QueueColumnIndex;
+        if (columnIndex < 0 || columnIndex >= columns.Count)
         {
             return false;
         }
 
-        lane.ConsumeFront();
-        return true;
+        PixelFlowQueueColumnController column = columns[columnIndex];
+        return column != null && column.ContainsFrontPig(pig);
     }
 
-    private PixelFlowQueueLaneController EnsureLaneController(string laneName, PixelFlowQueueLaneSide side, Transform[] anchors)
+    public bool TryTakePig(PixelFlowPigAgent pig)
     {
-        Transform existing = transform.Find(laneName);
-        GameObject laneObject = existing != null ? existing.gameObject : new GameObject(laneName);
-        laneObject.transform.SetParent(transform, false);
-
-        PixelFlowQueueLaneController laneController = laneObject.GetComponent<PixelFlowQueueLaneController>();
-        if (laneController == null)
+        if (pig == null)
         {
-            laneController = laneObject.AddComponent<PixelFlowQueueLaneController>();
+            return false;
         }
 
-        laneController.Configure(side, anchors);
-        return laneController;
+        int columnIndex = pig.QueueColumnIndex;
+        if (columnIndex < 0 || columnIndex >= columns.Count)
+        {
+            return false;
+        }
+
+        PixelFlowQueueColumnController column = columns[columnIndex];
+        return column != null && column.TryTakePig(pig);
+    }
+
+    public bool TryDispatchFront(int columnIndex)
+    {
+        if (columnIndex < 0 || columnIndex >= columns.Count || pigGenerator == null)
+        {
+            return false;
+        }
+
+        PixelFlowQueueColumnController column = columns[columnIndex];
+        if (column == null)
+        {
+            return false;
+        }
+
+        PixelFlowPigAgent pig = column.GetFrontPig();
+        return pig != null && pigGenerator.TryDispatchPig(pig);
+    }
+
+    public void CollectAvailableColors(HashSet<PixelFlowColor> availableColors)
+    {
+        foreach (PixelFlowQueueColumnController column in columns)
+        {
+            column?.CollectAvailableColors(availableColors);
+        }
+    }
+
+    private void EnsureColumnControllers(int count)
+    {
+        while (columns.Count < count)
+        {
+            int index = columns.Count;
+            GameObject columnObject = new($"PreviewColumn_{index}");
+            columnObject.transform.SetParent(transform, false);
+            columns.Add(columnObject.AddComponent<PixelFlowQueueColumnController>());
+        }
     }
 }

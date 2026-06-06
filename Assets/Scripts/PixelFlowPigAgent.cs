@@ -6,10 +6,21 @@ public class PixelFlowPigAgent : MonoBehaviour
     private const float MoveSpeed = 3.2f;
     private const float ReturnSpeed = 5.2f;
     private const float LapCountDelay = 0.25f;
+    private const float TrackEntrySnapDistance = 0.02f;
+    private const float WaitingSlotSnapDistance = 0.02f;
+    private static readonly Quaternion InwardVisualRotationOffset = Quaternion.identity;
+    private static readonly Vector3 WaitingSlotVisualDirection = Vector3.forward;
 
     [SerializeField] private Renderer bodyRenderer;
+    [SerializeField] private Transform visualRoot;
+    [SerializeField] private Transform noseTransform;
     [SerializeField] private TextMesh ammoLabel;
     [SerializeField][Min(1)] private int maxProjectilesInFlight = 1;
+    [SerializeField] [Min(0.05f)] private float jumpToTrackDuration = 0.52f;
+    [SerializeField] [Min(0f)] private float jumpToTrackArcHeight = 4.2f;
+    [SerializeField] [Range(0f, 1f)] private float landingDirectionBlendStart = 0.6f;
+    [SerializeField] [Min(0.05f)] private float returnJumpDuration = 0.48f;
+    [SerializeField] [Min(0f)] private float returnJumpArcHeight = 2.8f;
 
     private PixelFlowConveyorLoop conveyor;
     private PixelFlowGameController controller;
@@ -21,21 +32,31 @@ public class PixelFlowPigAgent : MonoBehaviour
     private PixelFlowWaitingSlot targetWaitingSlot;
     private int lockedLayerIndex = -1;
     private bool hasLaneShot;
-    private int lastShotLaneIndex = -1;
+    private int lastShotLaneKey = -1;
     private int startWaypointIndex;
     private int passedWaypointCount;
     private bool completedOneLap;
     private bool canCountLap;
     private bool isOnTrack;
     private bool isReturning;
+    private bool isInsideLapMarker;
     private PixelFlowWaitingSlot reservedWaitingSlot;
     private Vector3 returnDockPosition;
+    private Vector3 jumpStartPosition;
+    private Vector3 jumpTargetPosition;
+    private Vector3 jumpExitDirection;
+    private float jumpToTrackProgress;
+    private Vector3 returnJumpStartPosition;
+    private Vector3 returnJumpTargetPosition;
+    private float returnJumpProgress;
 
     public PixelFlowColor PigColor { get; private set; }
     public int CurrentAmmo { get; private set; }
     public PixelFlowPigState State { get; private set; }
     public bool IsWaiting => State == PixelFlowPigState.InWaitingSlot;
+    public bool IsInQueue => State == PixelFlowPigState.InQueue;
     public PixelFlowWaitingSlot CurrentSlot { get; private set; }
+    public int QueueColumnIndex { get; private set; } = -1;
 
     public static PixelFlowPigAgent CreateWaiting(
         PixelFlowPigAgent prefab,
@@ -61,7 +82,7 @@ public class PixelFlowPigAgent : MonoBehaviour
         pig.targetWaitingSlot = null;
         pig.lockedLayerIndex = -1;
         pig.hasLaneShot = false;
-        pig.lastShotLaneIndex = -1;
+        pig.lastShotLaneKey = -1;
         pig.startWaypointIndex = 0;
         pig.passedWaypointCount = 0;
         pig.completedOneLap = false;
@@ -86,43 +107,88 @@ public class PixelFlowPigAgent : MonoBehaviour
             pig.bodyRenderer = pig.GetComponentInChildren<Renderer>();
         }
 
+        if (pig.visualRoot == null)
+        {
+            Transform visual = pig.transform.Find("VisualRoot");
+            if (visual != null)
+            {
+                pig.visualRoot = visual;
+            }
+        }
+
+        if (pig.noseTransform == null)
+        {
+            Transform nose = pig.transform.Find("Nose");
+            if (nose == null && pig.visualRoot != null)
+            {
+                nose = pig.visualRoot.Find("Nose");
+            }
+            if (nose != null)
+            {
+                pig.noseTransform = nose;
+            }
+        }
+
         if (pig.bodyRenderer != null)
         {
             pig.bodyRenderer.material.color = spawn.Color.ToUnityColor();
         }
 
         pig.UpdateAmmoLabel();
+        pig.UpdateVisualFacing();
+        return pig;
+    }
+
+    public static PixelFlowPigAgent CreateQueued(
+        PixelFlowPigAgent prefab,
+        PixelFlowPigSpawn spawn,
+        PixelFlowConveyorLoop targetConveyor,
+        Vector3 startPosition,
+        Transform parent,
+        PixelFlowPigGenerator owner,
+        int queueColumnIndex)
+    {
+        PixelFlowPigAgent pig = CreateWaiting(prefab, spawn, targetConveyor, startPosition, parent, null, owner);
+        pig.SetQueueState(startPosition, queueColumnIndex);
         return pig;
     }
 
     public void Dispatch(PixelFlowGameController gameController)
     {
+        SetQueuePreviewVisible(true);
         controller = gameController;
         State = PixelFlowPigState.JumpingToTrack;
+        CurrentSlot = null;
         targetWaitingSlot = null;
         lockedLayerIndex = -1;
         hasLaneShot = false;
-        lastShotLaneIndex = -1;
+        lastShotLaneKey = -1;
         traversedSegments = 0;
         passedWaypointCount = 0;
         completedOneLap = false;
         canCountLap = false;
-        isOnTrack = true;
+        isOnTrack = false;
         isReturning = false;
         reservedWaitingSlot = null;
         returnDockPosition = Vector3.zero;
+        QueueColumnIndex = -1;
         if (conveyor != null && conveyor.WaypointCount > 0)
         {
             startWaypointIndex = conveyor.GetEntryWaypointIndex();
-            waypointIndex = (startWaypointIndex - 1 + conveyor.WaypointCount) % conveyor.WaypointCount;
-            transform.position = conveyor.GetEntryPosition();
-            State = PixelFlowPigState.Running;
-            Debug.Log($"{name} dispatched to track at {transform.position}, startWaypointIndex={startWaypointIndex}");
-            StopAllCoroutines();
-            StartCoroutine(EnableLapCountAfterDelay());
+            jumpStartPosition = transform.position;
+            jumpTargetPosition = conveyor.GetEntryPosition();
+            Vector3 nextWaypointPosition = conveyor.GetPosition((startWaypointIndex + 1) % conveyor.WaypointCount);
+            Vector3 landingDirection = nextWaypointPosition - jumpTargetPosition;
+            jumpExitDirection = landingDirection.sqrMagnitude > 0.0001f
+                ? landingDirection.normalized
+                : transform.forward;
+            jumpToTrackProgress = 0f;
+            isOnTrack = false;
+            Debug.Log($"{name} jumping to track entry at {jumpTargetPosition}, startWaypointIndex={startWaypointIndex}");
         }
         else
         {
+            generator?.NotifyPigDispatchCancelled(this);
             Debug.LogWarning("Pig dispatched but conveyor has no waypoints.");
         }
     }
@@ -130,8 +196,14 @@ public class PixelFlowPigAgent : MonoBehaviour
     private void Update()
     {
         UpdateAmmoFacing();
+        UpdateVisualFacing();
 
-        if (State == PixelFlowPigState.InWaitingSlot || State == PixelFlowPigState.Despawned)
+        if (controller != null && controller.IsLose)
+        {
+            return;
+        }
+
+        if (State == PixelFlowPigState.InQueue || State == PixelFlowPigState.InWaitingSlot || State == PixelFlowPigState.Despawned)
         {
             return;
         }
@@ -144,11 +216,26 @@ public class PixelFlowPigAgent : MonoBehaviour
             return;
         }
 
-        MoveAlongLoop();
+        if (State == PixelFlowPigState.JumpingToTrack)
+        {
+            MoveToTrackEntry();
+            return;
+        }
+
+        MoveAlongLoop(Time.deltaTime);
 
         if (State != PixelFlowPigState.Running)
         {
             return;
+        }
+
+        if (completedOneLap && isInsideLapMarker && !isReturning)
+        {
+            TryReturnToWaitingSlot();
+            if (State != PixelFlowPigState.Running)
+            {
+                return;
+            }
         }
 
         if (CurrentAmmo <= 0)
@@ -174,19 +261,19 @@ public class PixelFlowPigAgent : MonoBehaviour
             return;
         }
 
-        if (!controller.TryGetCurrentLaneIndexAt(transform.position, out int currentLaneIndex))
+        if (!controller.TryGetCurrentLaneKeyAt(transform.position, out int currentLaneKey))
         {
             return;
         }
 
-        if (currentLaneIndex != lastShotLaneIndex)
+        if (currentLaneKey != lastShotLaneKey)
         {
             hasLaneShot = false;
             nextShotTime = 0f;
         }
     }
 
-    private void MoveAlongLoop()
+    private void MoveAlongLoop(float deltaTime)
     {
         if (State != PixelFlowPigState.Running || conveyor == null || conveyor.WaypointCount == 0)
         {
@@ -202,7 +289,7 @@ public class PixelFlowPigAgent : MonoBehaviour
             return;
         }
 
-        Vector3 step = delta.normalized * (MoveSpeed * Time.deltaTime);
+        Vector3 step = delta.normalized * (MoveSpeed * deltaTime);
         Vector3 nextPosition = step.sqrMagnitude >= delta.sqrMagnitude
             ? target
             : transform.position + step;
@@ -227,13 +314,18 @@ public class PixelFlowPigAgent : MonoBehaviour
 
         if (step.sqrMagnitude > 0f)
         {
-            transform.forward = Vector3.Lerp(transform.forward, step.normalized, 12f * Time.deltaTime);
+            transform.forward = Vector3.Lerp(transform.forward, step.normalized, 12f * deltaTime);
         }
     }
 
     private void TryShoot()
     {
         if (State != PixelFlowPigState.Running || activeProjectilesInFlight >= Mathf.Max(1, maxProjectilesInFlight))
+        {
+            return;
+        }
+
+        if (controller == null || !controller.IsReadyToShootFrom(transform.position))
         {
             return;
         }
@@ -257,19 +349,20 @@ public class PixelFlowPigAgent : MonoBehaviour
             return;
         }
 
-        if (controller != null && controller.TryGetCurrentLaneIndexAt(transform.position, out int currentLaneIndex))
+        if (controller != null && controller.TryGetCurrentLaneKeyAt(transform.position, out int currentLaneKey))
         {
-            if (hasLaneShot && currentLaneIndex == lastShotLaneIndex)
+            if (hasLaneShot && currentLaneKey == lastShotLaneKey)
             {
                 return;
             }
 
             hasLaneShot = true;
-            lastShotLaneIndex = currentLaneIndex;
+            lastShotLaneKey = currentLaneKey;
         }
 
         activeProjectilesInFlight++;
-        controller.SpawnProjectile(this, transform.position + Vector3.up * 0.6f, targetBlock, PigColor.ToUnityColor());
+        Vector3 shotOrigin = controller.GetShotOrigin(transform.position) + Vector3.up * 0.6f;
+        controller.SpawnProjectile(this, shotOrigin, targetBlock, PigColor.ToUnityColor());
         CurrentAmmo--;
         nextShotTime = Time.time + controller.AutoFireInterval;
         controller.NotifyPigShot();
@@ -321,6 +414,7 @@ public class PixelFlowPigAgent : MonoBehaviour
         if (!generator.TryReserveWaitingSlot(this, out PixelFlowWaitingSlot slot))
         {
             Debug.Log($"TryReturn blocked for {name}: no empty slot");
+            controller?.TriggerLose("return_blocked");
             return;
         }
 
@@ -331,6 +425,10 @@ public class PixelFlowPigAgent : MonoBehaviour
         controller?.UnregisterPig(this);
         isOnTrack = false;
         isReturning = true;
+        isInsideLapMarker = false;
+        returnJumpStartPosition = transform.position;
+        returnJumpTargetPosition = reservedWaitingSlot.GetStandPosition();
+        returnJumpProgress = 0f;
         State = PixelFlowPigState.Returning;
     }
 
@@ -353,16 +451,50 @@ public class PixelFlowPigAgent : MonoBehaviour
 
         completedOneLap = true;
         Debug.Log($"{name} completed lap");
-        TryReturnToWaitingSlot();
+    }
+
+    public void SetInsideLapMarker(bool isInside)
+    {
+        isInsideLapMarker = isInside;
     }
 
     public void BeginReturnToWaitingSlot(PixelFlowWaitingSlot slot)
     {
         targetWaitingSlot = slot;
         CurrentSlot = slot;
+        QueueColumnIndex = -1;
         isReturning = true;
         isOnTrack = false;
+        isInsideLapMarker = false;
+        returnJumpStartPosition = transform.position;
+        returnJumpTargetPosition = slot != null ? slot.GetStandPosition() : transform.position;
+        returnJumpProgress = 0f;
         State = PixelFlowPigState.Returning;
+    }
+
+    public void SetQueueState(Vector3 position, int queueColumnIndex)
+    {
+        transform.position = position;
+        QueueColumnIndex = queueColumnIndex;
+        CurrentSlot = null;
+        targetWaitingSlot = null;
+        reservedWaitingSlot = null;
+        isReturning = false;
+        isOnTrack = false;
+        State = PixelFlowPigState.InQueue;
+    }
+
+    public void SetQueuePreviewVisible(bool visible)
+    {
+        foreach (Renderer targetRenderer in GetComponentsInChildren<Renderer>(true))
+        {
+            targetRenderer.enabled = visible;
+        }
+
+        foreach (Collider targetCollider in GetComponentsInChildren<Collider>(true))
+        {
+            targetCollider.enabled = visible;
+        }
     }
 
     private void UpdateAmmoLabel()
@@ -383,6 +515,92 @@ public class PixelFlowPigAgent : MonoBehaviour
         ammoLabel.transform.forward = Camera.main.transform.forward;
     }
 
+    private void UpdateVisualFacing()
+    {
+        if (State == PixelFlowPigState.InWaitingSlot || State == PixelFlowPigState.InQueue)
+        {
+            SetVisualFacing(WaitingSlotVisualDirection);
+            return;
+        }
+
+        UpdateVisualFacingInward();
+    }
+
+    private void UpdateVisualFacingInward()
+    {
+        if (conveyor == null)
+        {
+            return;
+        }
+
+        Transform visualTransform = GetVisualTransform();
+        if (visualTransform == null)
+        {
+            return;
+        }
+
+        Bounds loopBounds = conveyor.GetLoopBounds();
+        float distanceToLeft = Mathf.Abs(transform.position.x - loopBounds.min.x);
+        float distanceToRight = Mathf.Abs(transform.position.x - loopBounds.max.x);
+        float distanceToBottom = Mathf.Abs(transform.position.z - loopBounds.min.z);
+        float distanceToTop = Mathf.Abs(transform.position.z - loopBounds.max.z);
+
+        float nearestEdge = distanceToLeft;
+        Vector3 inward = Vector3.right;
+
+        if (distanceToRight < nearestEdge)
+        {
+            nearestEdge = distanceToRight;
+            inward = Vector3.left;
+        }
+
+        if (distanceToBottom < nearestEdge)
+        {
+            nearestEdge = distanceToBottom;
+            inward = Vector3.forward;
+        }
+
+        if (distanceToTop < nearestEdge)
+        {
+            inward = Vector3.back;
+        }
+
+        if (inward.sqrMagnitude <= 0.0001f)
+        {
+            return;
+        }
+
+        SetVisualFacing(inward.normalized);
+    }
+
+    private Transform GetVisualTransform()
+    {
+        Transform visualTransform = visualRoot;
+        if (visualTransform == null && bodyRenderer != null)
+        {
+            visualTransform = bodyRenderer.transform.parent;
+        }
+
+        return visualTransform;
+    }
+
+    private void SetVisualFacing(Vector3 direction)
+    {
+        if (direction.sqrMagnitude <= 0.0001f)
+        {
+            return;
+        }
+
+        Transform visualTransform = GetVisualTransform();
+        if (visualTransform == null)
+        {
+            return;
+        }
+
+        Quaternion visualRotation = Quaternion.LookRotation(direction.normalized, Vector3.up) * InwardVisualRotationOffset;
+        visualTransform.rotation = visualRotation;
+    }
+
     private void OnCompleteLap()
     {
         Debug.Log($"OnCompleteLap for {name}: ammo={CurrentAmmo}, targetWaitingSlot={(targetWaitingSlot != null ? targetWaitingSlot.name : "null")}");
@@ -390,7 +608,7 @@ public class PixelFlowPigAgent : MonoBehaviour
         passedWaypointCount = 0;
         lockedLayerIndex = -1;
         hasLaneShot = false;
-        lastShotLaneIndex = -1;
+        lastShotLaneKey = -1;
         completedOneLap = false;
         canCountLap = false;
 
@@ -421,13 +639,111 @@ public class PixelFlowPigAgent : MonoBehaviour
             return;
         }
 
-        Vector3 targetPosition = targetWaitingSlot.GetStandPosition();
-        transform.position = Vector3.MoveTowards(transform.position, targetPosition, ReturnSpeed * Time.deltaTime);
+        float duration = Mathf.Max(0.05f, returnJumpDuration);
+        returnJumpProgress = Mathf.Min(1f, returnJumpProgress + (Time.deltaTime / duration));
+        Vector3 flatPosition = Vector3.Lerp(returnJumpStartPosition, returnJumpTargetPosition, returnJumpProgress);
+        float arcOffset = 4f * returnJumpArcHeight * returnJumpProgress * (1f - returnJumpProgress);
+        Vector3 nextPosition = flatPosition + (Vector3.up * arcOffset);
+        Vector3 delta = nextPosition - transform.position;
+        transform.position = nextPosition;
 
-        Vector3 delta = targetPosition - transform.position;
         if (delta.sqrMagnitude > 0.001f)
         {
             transform.forward = Vector3.Lerp(transform.forward, delta.normalized, 12f * Time.deltaTime);
+        }
+
+        if (returnJumpProgress < 1f && Vector3.SqrMagnitude(transform.position - returnJumpTargetPosition) > (WaitingSlotSnapDistance * WaitingSlotSnapDistance))
+        {
+            return;
+        }
+
+        transform.position = returnJumpTargetPosition;
+        CompleteReturnToWaitingSlot();
+    }
+
+    private void MoveToTrackEntry()
+    {
+        if (conveyor == null || conveyor.WaypointCount == 0)
+        {
+            generator?.NotifyPigDispatchCancelled(this);
+            State = PixelFlowPigState.Despawned;
+            Destroy(gameObject);
+            return;
+        }
+
+        float duration = Mathf.Max(0.05f, jumpToTrackDuration);
+        float previousProgress = jumpToTrackProgress;
+        float progressDelta = Time.deltaTime / duration;
+        jumpToTrackProgress = Mathf.Min(1f, jumpToTrackProgress + progressDelta);
+
+        Vector3 flatPosition = Vector3.Lerp(jumpStartPosition, jumpTargetPosition, jumpToTrackProgress);
+        float horizontalDistance = Vector3.Distance(
+            new Vector3(jumpStartPosition.x, 0f, jumpStartPosition.z),
+            new Vector3(jumpTargetPosition.x, 0f, jumpTargetPosition.z));
+        float effectiveArcHeight = Mathf.Max(jumpToTrackArcHeight, 3f + (horizontalDistance * 0.35f));
+        float arcOffset = 4f * effectiveArcHeight * jumpToTrackProgress * (1f - jumpToTrackProgress);
+        Vector3 nextPosition = flatPosition + (Vector3.up * arcOffset);
+        Vector3 travel = nextPosition - transform.position;
+        transform.position = nextPosition;
+
+        Vector3 desiredForward = travel.sqrMagnitude > 0.0001f ? travel.normalized : jumpExitDirection;
+        if (jumpExitDirection.sqrMagnitude > 0.0001f)
+        {
+            float blendStart = Mathf.Clamp01(landingDirectionBlendStart);
+            float landingBlend = blendStart >= 1f
+                ? 1f
+                : Mathf.Clamp01((jumpToTrackProgress - blendStart) / Mathf.Max(0.0001f, 1f - blendStart));
+            desiredForward = Vector3.Slerp(desiredForward, jumpExitDirection, landingBlend);
+        }
+
+        if (desiredForward.sqrMagnitude > 0.0001f)
+        {
+            transform.forward = Vector3.Lerp(transform.forward, desiredForward.normalized, 14f * Time.deltaTime);
+        }
+
+        if (jumpToTrackProgress < 1f && Vector3.SqrMagnitude(transform.position - jumpTargetPosition) > (TrackEntrySnapDistance * TrackEntrySnapDistance))
+        {
+            return;
+        }
+
+        transform.position = jumpTargetPosition;
+
+        float remainingDeltaTime = 0f;
+        if (progressDelta > 0f && jumpToTrackProgress >= 1f)
+        {
+            float normalizedTimeUsed = (1f - previousProgress) / progressDelta;
+            normalizedTimeUsed = Mathf.Clamp01(normalizedTimeUsed);
+            remainingDeltaTime = Time.deltaTime * (1f - normalizedTimeUsed);
+        }
+
+        EnterTrack(remainingDeltaTime);
+    }
+
+    private void EnterTrack(float remainingDeltaTime)
+    {
+        if (controller == null)
+        {
+            generator?.NotifyPigDispatchCancelled(this);
+            State = PixelFlowPigState.Despawned;
+            Destroy(gameObject);
+            return;
+        }
+
+        State = PixelFlowPigState.Running;
+        isOnTrack = true;
+        waypointIndex = startWaypointIndex;
+        if (jumpExitDirection.sqrMagnitude > 0.0001f)
+        {
+            transform.forward = jumpExitDirection;
+        }
+        generator?.NotifyPigEnteredConveyor(this);
+        controller.RegisterActivePig(this);
+        StopAllCoroutines();
+        StartCoroutine(EnableLapCountAfterDelay());
+
+        if (remainingDeltaTime > 0f)
+        {
+            MoveAlongLoop(remainingDeltaTime);
         }
     }
     private void MoveToReturnDock()
@@ -495,19 +811,31 @@ public class PixelFlowPigAgent : MonoBehaviour
             return;
         }
 
+        CompleteReturnToWaitingSlot();
+    }
+
+    private void CompleteReturnToWaitingSlot()
+    {
+        if (targetWaitingSlot == null || State != PixelFlowPigState.Returning)
+        {
+            return;
+        }
+
         transform.position = targetWaitingSlot.GetStandPosition();
 
         Debug.Log($"{name} reached waiting slot {targetWaitingSlot.name}");
 
         generator.CompleteReservedReturn(this, targetWaitingSlot);
         State = PixelFlowPigState.InWaitingSlot;
+        UpdateVisualFacing();
         isReturning = false;
         isOnTrack = false;
+        isInsideLapMarker = false;
         completedOneLap = false;
         canCountLap = false;
         lockedLayerIndex = -1;
         hasLaneShot = false;
-        lastShotLaneIndex = -1;
+        lastShotLaneKey = -1;
         reservedWaitingSlot = null;
         returnDockPosition = Vector3.zero;
     }

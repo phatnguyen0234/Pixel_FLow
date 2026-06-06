@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 public class PixelFlowPigGenerator : MonoBehaviour
@@ -6,14 +7,8 @@ public class PixelFlowPigGenerator : MonoBehaviour
     [SerializeField] private PixelFlowPigAgent pigPrefab;
     [SerializeField] [Min(0f)] private float dispatchInterval = 0.35f;
     [SerializeField] private bool autoRefillFromRemainingBlocks = true;
-    [SerializeField] [Min(1)] private int minAutoAmmoPerPig = 1;
-    [SerializeField] [Min(0.1f)] private float queueRowSpacing = 0.85f;
-    [SerializeField] [Min(0.1f)] private float queueDepthOffset = 1.15f;
 
     private readonly List<PixelFlowWaitingSlot> waitingSlots = new();
-    private readonly Queue<PixelFlowPigSpawn> initialQueue = new();
-    private readonly Queue<PixelFlowPigSpawn> futureQueue = new();
-    private readonly List<PixelFlowPigAgent> queuedPigs = new();
     private readonly Dictionary<PixelFlowWaitingSlot, PixelFlowPigAgent> reservedReturnSlots = new();
 
     private Transform runtimeRoot;
@@ -21,16 +16,72 @@ public class PixelFlowPigGenerator : MonoBehaviour
     private PixelFlowConveyorLoop conveyor;
     private PixelFlowQueuePreviewManager previewManager;
     private float nextDispatchAllowedTime;
+    private PixelFlowPigAgent pendingTrackEntryPig;
 
-    public int RemainingQueueCount => initialQueue.Count + futureQueue.Count + queuedPigs.Count + (previewManager != null ? previewManager.RemainingCount : 0);
+    public int RemainingQueueCount
+    {
+        get
+        {
+            int waitingCount = 0;
+            foreach (PixelFlowWaitingSlot slot in waitingSlots)
+            {
+                if (slot != null && slot.CurrentPig != null)
+                {
+                    waitingCount++;
+                }
+            }
+
+            return waitingCount + (previewManager != null ? previewManager.RemainingCount : 0);
+        }
+    }
+
+    public PixelFlowPigAgent PigPrefab
+    {
+        get
+        {
+            if (pigPrefab == null && controller != null)
+            {
+                pigPrefab = controller.PigPrefab;
+            }
+
+            return pigPrefab;
+        }
+    }
+
+    public Transform RuntimeRoot => runtimeRoot;
+    public PixelFlowConveyorLoop Conveyor => conveyor;
+
+    public bool AreWaitingSlotsFull()
+    {
+        if (waitingSlots.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (PixelFlowWaitingSlot slot in waitingSlots)
+        {
+            if (slot == null || !slot.IsOccupied)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public IReadOnlyList<PixelFlowPigAgent> GetWaitingPigs()
+    {
+        return waitingSlots
+            .Where(slot => slot != null && slot.CurrentPig != null)
+            .Select(slot => slot.CurrentPig)
+            .ToList();
+    }
 
     public void Configure(
         Transform waitingSlotsRoot,
         Transform targetRuntimeRoot,
         PixelFlowGameController targetController,
-        PixelFlowConveyorLoop targetConveyor,
-        List<PixelFlowPigSpawn> initialPigSpawns,
-        List<PixelFlowPigSpawn> futurePigSpawns)
+        PixelFlowConveyorLoop targetConveyor)
     {
         runtimeRoot = targetRuntimeRoot;
         controller = targetController;
@@ -42,10 +93,8 @@ public class PixelFlowPigGenerator : MonoBehaviour
         }
 
         waitingSlots.Clear();
-        initialQueue.Clear();
-        futureQueue.Clear();
-        queuedPigs.Clear();
         reservedReturnSlots.Clear();
+        pendingTrackEntryPig = null;
 
         if (waitingSlotsRoot != null)
         {
@@ -59,24 +108,6 @@ public class PixelFlowPigGenerator : MonoBehaviour
                 }
             }
         }
-
-        if (initialPigSpawns != null)
-        {
-            foreach (PixelFlowPigSpawn spawn in initialPigSpawns)
-            {
-                initialQueue.Enqueue(spawn);
-            }
-        }
-
-        if (futurePigSpawns != null)
-        {
-            foreach (PixelFlowPigSpawn spawn in futurePigSpawns)
-            {
-                futureQueue.Enqueue(spawn);
-            }
-        }
-
-        SpawnQueuePigs();
     }
 
     public void SetPreviewManager(PixelFlowQueuePreviewManager manager)
@@ -86,52 +117,53 @@ public class PixelFlowPigGenerator : MonoBehaviour
 
     public bool TryDispatchPig(PixelFlowPigAgent pig)
     {
-        if (pig == null || !pig.IsWaiting || !CanDispatchAnotherPig())
+        if (pig == null || !CanDispatchAnotherPig())
         {
             return false;
         }
 
-        PixelFlowWaitingSlot slot = pig.CurrentSlot;
-        if (slot != null)
+        if (pig.IsWaiting)
         {
-            if (slot.CurrentPig != pig)
+            PixelFlowWaitingSlot slot = pig.CurrentSlot;
+            if (slot == null || slot.CurrentPig != pig)
             {
                 return false;
             }
 
             slot.ClearSlot();
         }
-        else
+        else if (pig.IsInQueue)
         {
-            queuedPigs.Remove(pig);
+            if (previewManager == null || !previewManager.TryTakePig(pig))
+            {
+                return false;
+            }
         }
-
-        pig.Dispatch(controller);
-        controller.RegisterActivePig(pig);
-        nextDispatchAllowedTime = Time.time + dispatchInterval;
-        return true;
-    }
-
-    public bool TryDispatchPreviewPig(PigSpawnData spawnData)
-    {
-        if (!CanDispatchAnotherPig() || pigPrefab == null || runtimeRoot == null || conveyor == null)
+        else
         {
             return false;
         }
 
-        PixelFlowPigAgent pig = PixelFlowPigAgent.CreateWaiting(
-            pigPrefab,
-            new PixelFlowPigSpawn(spawnData.color, Mathf.Max(1, spawnData.ammo)),
-            conveyor,
-            conveyor.GetEntryPosition(),
-            runtimeRoot,
-            null,
-            this);
-
+        pendingTrackEntryPig = pig;
         pig.Dispatch(controller);
-        controller.RegisterActivePig(pig);
         nextDispatchAllowedTime = Time.time + dispatchInterval;
         return true;
+    }
+
+    public void NotifyPigEnteredConveyor(PixelFlowPigAgent pig)
+    {
+        if (pendingTrackEntryPig == pig)
+        {
+            pendingTrackEntryPig = null;
+        }
+    }
+
+    public void NotifyPigDispatchCancelled(PixelFlowPigAgent pig)
+    {
+        if (pendingTrackEntryPig == pig)
+        {
+            pendingTrackEntryPig = null;
+        }
     }
 
     public bool TryAutoDispatch()
@@ -178,24 +210,18 @@ public class PixelFlowPigGenerator : MonoBehaviour
             return false;
         }
 
-        Debug.Log($"TryReturnPigToWaitingSlot for {pig.name}: waitingSlots={waitingSlots.Count}");
-
         foreach (PixelFlowWaitingSlot slot in waitingSlots)
         {
             if (slot.IsOccupied)
             {
-                Debug.Log($"Slot {slot.name} occupied by {slot.CurrentPig?.name}");
                 continue;
             }
 
             controller.UnregisterPig(pig);
             slot.AssignPig(pig);
-            Debug.Log($"Returning {pig.name} to slot {slot.name}");
             pig.BeginReturnToWaitingSlot(slot);
             return true;
         }
-
-        Debug.LogWarning($"No empty waiting slot for {pig.name}");
 
         return false;
     }
@@ -217,11 +243,9 @@ public class PixelFlowPigGenerator : MonoBehaviour
 
             reservedReturnSlots[slot] = pig;
             reservedSlot = slot;
-            Debug.Log($"Reserved slot {slot.name} for {pig.name}");
             return true;
         }
 
-        Debug.LogWarning($"No reservable waiting slot for {pig.name}");
         return false;
     }
 
@@ -233,13 +257,11 @@ public class PixelFlowPigGenerator : MonoBehaviour
         }
 
         controller.UnregisterPig(pig);
-
         if (reservedReturnSlots.TryGetValue(slot, out PixelFlowPigAgent reservedPig) && reservedPig == pig)
         {
             reservedReturnSlots.Remove(slot);
         }
 
-        Debug.Log($"CompleteReservedReturn: assigning {pig.name} to {slot.name}");
         slot.AssignPig(pig);
     }
 
@@ -279,7 +301,6 @@ public class PixelFlowPigGenerator : MonoBehaviour
         }
 
         HashSet<PixelFlowColor> availableColors = new();
-
         foreach (PixelFlowWaitingSlot slot in waitingSlots)
         {
             if (slot.CurrentPig != null)
@@ -288,23 +309,7 @@ public class PixelFlowPigGenerator : MonoBehaviour
             }
         }
 
-        foreach (PixelFlowPigAgent queuedPig in queuedPigs)
-        {
-            if (queuedPig != null)
-            {
-                availableColors.Add(queuedPig.PigColor);
-            }
-        }
-
-        foreach (PixelFlowPigSpawn queuedPig in initialQueue)
-        {
-            availableColors.Add(queuedPig.Color);
-        }
-
-        foreach (PixelFlowPigSpawn queuedPig in futureQueue)
-        {
-            availableColors.Add(queuedPig.Color);
-        }
+        previewManager?.CollectAvailableColors(availableColors);
 
         foreach (PixelFlowBlock block in blocks)
         {
@@ -371,93 +376,9 @@ public class PixelFlowPigGenerator : MonoBehaviour
         return true;
     }
 
-    private void SpawnQueuePigs()
-    {
-        if (pigPrefab == null || runtimeRoot == null || conveyor == null || waitingSlots.Count == 0)
-        {
-            return;
-        }
-
-        List<PixelFlowPigSpawn> allQueuedPigs = new();
-        while (initialQueue.Count > 0)
-        {
-            allQueuedPigs.Add(initialQueue.Dequeue());
-        }
-
-        while (futureQueue.Count > 0)
-        {
-            allQueuedPigs.Add(futureQueue.Dequeue());
-        }
-
-        for (int index = 0; index < allQueuedPigs.Count; index++)
-        {
-            PixelFlowPigSpawn spawn = allQueuedPigs[index];
-            PixelFlowPigAgent pig = PixelFlowPigAgent.CreateWaiting(
-                pigPrefab,
-                spawn,
-                conveyor,
-                GetQueuePosition(index),
-                runtimeRoot,
-                null,
-                this);
-            queuedPigs.Add(pig);
-        }
-    }
-
-    private bool TryEnqueueFromRemainingBlocks()
-    {
-        if (controller == null)
-        {
-            return false;
-        }
-
-        IReadOnlyList<PixelFlowBlock> snapshot = controller.GetBlocksSnapshot();
-        if (snapshot == null || snapshot.Count == 0)
-        {
-            return false;
-        }
-
-        Dictionary<PixelFlowColor, int> counts = new();
-        foreach (PixelFlowBlock block in snapshot)
-        {
-            if (block == null)
-            {
-                continue;
-            }
-
-            if (!counts.ContainsKey(block.BlockColor))
-            {
-                counts[block.BlockColor] = 0;
-            }
-
-            counts[block.BlockColor]++;
-        }
-
-        if (counts.Count == 0)
-        {
-            return false;
-        }
-
-        PixelFlowColor selectedColor = PixelFlowColor.Red;
-        int highestCount = -1;
-        foreach ((PixelFlowColor color, int count) in counts)
-        {
-            if (count > highestCount)
-            {
-                highestCount = count;
-                selectedColor = color;
-            }
-        }
-
-        int ammo = Mathf.Max(minAutoAmmoPerPig, highestCount);
-        SpawnQueuedPig(new PixelFlowPigSpawn(selectedColor, ammo), queuedPigs.Count);
-        return true;
-    }
-
     private PixelFlowColor? GetSingleRemainingBlockColor()
     {
         PixelFlowColor? color = null;
-
         foreach (PixelFlowBlock block in controller.GetBlocksSnapshot())
         {
             if (block == null)
@@ -480,48 +401,6 @@ public class PixelFlowPigGenerator : MonoBehaviour
         return color;
     }
 
-    private bool HasQueuedPig()
-    {
-        return initialQueue.Count > 0 || futureQueue.Count > 0 || queuedPigs.Count > 0;
-    }
-
-    private PixelFlowPigSpawn DequeueNextPig()
-    {
-        if (initialQueue.Count > 0)
-        {
-            return initialQueue.Dequeue();
-        }
-
-        return futureQueue.Dequeue();
-    }
-
-    private void SpawnQueuedPig(PixelFlowPigSpawn spawn, int queueIndex)
-    {
-        if (pigPrefab == null || runtimeRoot == null || conveyor == null || waitingSlots.Count == 0)
-        {
-            return;
-        }
-
-        PixelFlowPigAgent pig = PixelFlowPigAgent.CreateWaiting(
-            pigPrefab,
-            spawn,
-            conveyor,
-            GetQueuePosition(queueIndex),
-            runtimeRoot,
-            null,
-            this);
-        queuedPigs.Add(pig);
-    }
-
-    private Vector3 GetQueuePosition(int queueIndex)
-    {
-        int slotCount = Mathf.Max(1, waitingSlots.Count);
-        int column = queueIndex % slotCount;
-        int row = queueIndex / slotCount;
-        Vector3 slotBase = waitingSlots[column].GetStandPosition();
-        return slotBase + Vector3.back * (queueDepthOffset + (row * queueRowSpacing));
-    }
-
     private bool CanDispatchAnotherPig()
     {
         if (controller == null || !controller.HasAnyBlocks || !controller.CanDispatchMorePigs())
@@ -530,6 +409,11 @@ public class PixelFlowPigGenerator : MonoBehaviour
         }
 
         if (Time.time < nextDispatchAllowedTime)
+        {
+            return false;
+        }
+
+        if (pendingTrackEntryPig != null)
         {
             return false;
         }

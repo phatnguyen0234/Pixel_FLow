@@ -7,11 +7,13 @@ public class PixelFlowProjectile : MonoBehaviour
 
     private PixelFlowBlock target;
     private PixelFlowPigAgent ownerPig;
+    private PixelFlowGameController gameController;
     private bool isResolved;
 
     public static PixelFlowProjectile Create(
         PixelFlowProjectile prefab,
         PixelFlowPigAgent shooter,
+        PixelFlowGameController ownerController,
         Vector3 startPosition,
         PixelFlowBlock targetBlock,
         Color tint,
@@ -19,13 +21,14 @@ public class PixelFlowProjectile : MonoBehaviour
     {
         PixelFlowProjectile projectile = Instantiate(prefab, startPosition, Quaternion.identity, parent);
         projectile.name = "Projectile";
-        projectile.Initialize(shooter, targetBlock, tint);
+        projectile.Initialize(shooter, ownerController, targetBlock, tint);
         return projectile;
     }
 
-    public void Initialize(PixelFlowPigAgent shooter, PixelFlowBlock targetBlock, Color tint)
+    public void Initialize(PixelFlowPigAgent shooter, PixelFlowGameController ownerController, PixelFlowBlock targetBlock, Color tint)
     {
         ownerPig = shooter;
+        gameController = ownerController;
         target = targetBlock;
         isResolved = false;
 
@@ -42,6 +45,11 @@ public class PixelFlowProjectile : MonoBehaviour
 
     private void Update()
     {
+        if (gameController != null && gameController.IsLose)
+        {
+            return;
+        }
+
         if (target == null)
         {
             ReleaseTargetReservation();

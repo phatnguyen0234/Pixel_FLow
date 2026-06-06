@@ -1,11 +1,5 @@
 using UnityEngine;
 
-public enum PixelFlowQueueLaneSide
-{
-    Left = 0,
-    Right = 1
-}
-
 public class PixelFlowPigPreviewItem : MonoBehaviour
 {
     private const float BaseScale = 0.62f;
@@ -14,7 +8,7 @@ public class PixelFlowPigPreviewItem : MonoBehaviour
     [SerializeField] private TextMesh ammoLabel;
     [SerializeField] private Collider tapCollider;
 
-    public PixelFlowQueueLaneSide LaneSide { get; private set; }
+    public int ColumnIndex { get; private set; }
     public int RowIndex { get; private set; }
     public bool IsFrontRow => RowIndex == 0;
 
@@ -23,11 +17,11 @@ public class PixelFlowPigPreviewItem : MonoBehaviour
         EnsureVisuals();
     }
 
-    public void Setup(PigSpawnData data, PixelFlowQueueLaneSide laneSide, int rowIndex)
+    public void Setup(PigSpawnData data, int columnIndex, int rowIndex)
     {
         EnsureVisuals();
 
-        LaneSide = laneSide;
+        ColumnIndex = columnIndex;
         RowIndex = rowIndex;
 
         Shader transparentShader = Shader.Find("Legacy Shaders/Transparent/Diffuse");

@@ -1,0 +1,96 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 397f69d4afa7e61498c14ea5d2ac3cee, type: 3}
+  m_Name: Level_04
+  m_EditorClassIdentifier:
+  waitingSlotCount: 5
+  conveyorCapacity: 5
+  autoFinishMode: 0
+  autoFireRange: 6
+  autoFireInterval: 0.08
+  boardSourceMode: 1
+  board:
+    width: 30
+    height: 30
+    cellSize: 0.3
+    origin: {x: -4.2, y: -0.45, z: -3.5}
+    layerHeight: 0.95
+    rows:
+    - horizontalOffset: 0
+      cells: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,0,0,0,0,0,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,0,0,0,0,0,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,0,0,0,0,0,4,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,4,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,0,0,0,0,0,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,0,0,0,0,0,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,1,1,2,2,2,2,2,2,2,2,2,2,2,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,1,1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1,1,1,1,1,1,1,0,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,1,1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1,1,1,1,1,1,1,0,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,1,1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1,1,1,1,1,1,1,0,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,1,1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,4,4,4,4,4,1,1,1,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,1,1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,4,4,4,4,4,1,1,1,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,1,1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,4,4,4,4,4,1,1,1,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,1,1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,4,4,4,4,4,1,1,1,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,1,1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1,1,1,1,1,1,1,0,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,1,1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1,1,1,1,1,1,1,0,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,0,0,1,2,2,2,2,2,2,2,2,2,2,2,1,1,1,1,1,1,1,0,0,0,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,0,0,0,0,0,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,0,0,0,0,0,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,0,0,0,0,0,4,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,4,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,0,0,0,0,0,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+    - horizontalOffset: 0
+      cells: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+  pigQueueMode: 1
+  autoPigAmmoPerSpawn: 20
+  queueColumnCount: 3
+  initialQueue: []
+  futureQueue: []
+  pigQueue: []
+  previewQueue: { columns: [] }
+  blocks: []
+  obstacles: []

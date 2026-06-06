@@ -5,6 +5,7 @@ public class PixelFlowInputManager : MonoBehaviour
     [SerializeField] private Camera inputCamera;
     [SerializeField] private PixelFlowPigGenerator pigGenerator;
     [SerializeField] private PixelFlowQueuePreviewManager queuePreviewManager;
+    [SerializeField] private PixelFlowGameController gameController;
 
     private void Reset()
     {
@@ -25,6 +26,7 @@ public class PixelFlowInputManager : MonoBehaviour
     {
         pigGenerator = generator;
         queuePreviewManager = previewManager;
+        gameController ??= FindFirstObjectByType<PixelFlowGameController>();
 
         if (inputCamera == null)
         {
@@ -35,6 +37,11 @@ public class PixelFlowInputManager : MonoBehaviour
     private void Update()
     {
         if (pigGenerator == null)
+        {
+            return;
+        }
+
+        if (gameController != null && (gameController.IsLose || gameController.IsWin))
         {
             return;
         }
@@ -68,11 +75,6 @@ public class PixelFlowInputManager : MonoBehaviour
             return;
         }
 
-        PixelFlowPigPreviewItem previewItem = hit.collider.GetComponentInParent<PixelFlowPigPreviewItem>();
-        if (previewItem != null && previewItem.IsFrontRow && queuePreviewManager != null)
-        {
-            queuePreviewManager.TryDispatchFront(previewItem.LaneSide);
-        }
     }
 
     private void CacheSceneReferences()
@@ -101,6 +103,15 @@ public class PixelFlowInputManager : MonoBehaviour
             if (queuePreviewManager == null)
             {
                 queuePreviewManager = FindFirstObjectByType<PixelFlowQueuePreviewManager>();
+            }
+        }
+
+        if (gameController == null)
+        {
+            gameController = GetComponentInParent<PixelFlowGameController>();
+            if (gameController == null)
+            {
+                gameController = FindFirstObjectByType<PixelFlowGameController>();
             }
         }
     }
