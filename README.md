@@ -9,7 +9,7 @@ PixelFlow3D is a Unity puzzle-strategy prototype where colored pigs move around 
 - Multi-layer queue system: includes front waiting slots, a main queue, and queue preview for upcoming pigs.
 - Lane and edge targeting: firing logic prioritizes reachable front blocks based on approach direction and remaining layers.
 - Ammo and flow management: each pig has limited ammo and can return to a slot after a loop if ammo remains.
-- Win/lose checks: win by clearing all blocks, lose when no valid color can be spawned to finish the board.
+- Win/lose checks: win by clearing all blocks, lose when a pig tries to return but all waiting slots are already occupied, and all pigs in the waiting slots can no longer hit the front-most blocks on the board.
 - Flexible level setup: levels can be built from `LevelConfig`, board data, or scene anchors.
 
 ## Technology
